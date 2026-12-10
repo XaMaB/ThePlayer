@@ -13,6 +13,8 @@ import { VERSION } from '../version';
 
 let keyboardOwner: HTMLElement | undefined;
 export interface ControlsOptions {
+  /** Format a media position for the toolbar, seek preview and accessible slider. */
+  formatPosition?: (mediaSeconds: number) => string;
   /** Delayed chevrons during playback starvation; false disables the indicator. */
   buffering?: false | BufferingIndicatorOptions;
   /** Directional triangle wave on skip buttons; respects reduced motion. Default: true. */
@@ -960,6 +962,7 @@ export function mountControls(
       ? `${Math.floor(n / 3600)}:${String(minutes % 60).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`
       : `${minutes}:${String(n % 60).padStart(2, '0')}`;
   };
+  const positionLabel = config.formatPosition ?? clock;
   const hidePreview = () => {
     previewToken++;
     clearTimeout(previewTimer);
@@ -1003,7 +1006,7 @@ export function mountControls(
     )
       return hidePreview();
     previewTime = Math.max(0, Math.min(video.duration, time));
-    previewLabel.textContent = clock(previewTime);
+    previewLabel.textContent = positionLabel(previewTime);
     previewCanvas.hidden = true;
     preview.hidden = false;
     positionPreview();
@@ -1048,7 +1051,7 @@ export function mountControls(
   };
   seek.oninput = () => {
     showPreview(Number(seek.value));
-    seek.setAttribute('aria-valuetext', clock(Number(seek.value)));
+    seek.setAttribute('aria-valuetext', positionLabel(Number(seek.value)));
     if (!scrubbing) {
       video.currentTime = Number(seek.value);
       previewHideTimer = setTimeout(hidePreview, 1200);
@@ -1068,7 +1071,7 @@ export function mountControls(
   };
   const moveScrub = (event: PointerEvent) => {
     seek.value = String(pointerTime(event));
-    seek.setAttribute('aria-valuetext', clock(Number(seek.value)));
+    seek.setAttribute('aria-valuetext', positionLabel(Number(seek.value)));
     showPreview(Number(seek.value));
     if (config.scrubbing !== false) {
       scrubPending = Number(seek.value);
@@ -1232,9 +1235,10 @@ export function mountControls(
     if (!seek.hidden) {
       seek.max = String(Number.isFinite(video.duration) ? video.duration : 0);
       if (!scrubbing) seek.value = String(video.currentTime);
-      seek.setAttribute('aria-valuetext', clock(Number(seek.value)));
-      el('playback-time').textContent =
-        `${clock(video.currentTime)} / ${clock(Number.isFinite(video.duration) ? video.duration : 0)}`;
+      seek.setAttribute('aria-valuetext', positionLabel(Number(seek.value)));
+      el('playback-time').textContent = config.formatPosition
+        ? positionLabel(scrubbing ? Number(seek.value) : video.currentTime)
+        : `${clock(video.currentTime)} / ${clock(Number.isFinite(video.duration) ? video.duration : 0)}`;
     }
     const markers = el('timeline-markers');
     markers.hidden =

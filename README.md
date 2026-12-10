@@ -291,3 +291,5 @@ The demo posts the raw EME challenge and reads the binary license response. Lice
 DRM settings apply on **Connect** and remain in page memory. They are not stored in browser storage or added to share URLs. The integration example omits license URLs, headers, certificates and keys, and includes placeholders for application-owned values. The license callback forwards the engine's abort signal and uses its configured timeout. License requests use Fetch even when media transport is set to XMLHttpRequest.
 
 For a multiplexed HLS TS segment containing multiple clear AAC PIDs, the browser transmuxer plays the first AAC PID in PMT order. Alternate audio selection requires a separate HLS audio rendition.
+
+Applications may pass `formatPosition(mediaSeconds)` to `mountControls` to display an archive or broadcast clock. The toolbar, seek tooltip and slider accessibility label use the formatter. Seeking and the video element continue to use media seconds.
