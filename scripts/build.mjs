@@ -82,3 +82,12 @@ await writeFile(
   path.join(output, 'version.json'),
   JSON.stringify({ name: 'ThePlayer', version }) + '\n',
 );
+
+await copyFile(
+  path.join(root, 'node_modules/libbitsub/pkg/libbitsub_bg.wasm'),
+  path.join(output, 'chunks/libbitsub_bg.wasm'),
+);
+await copyFile(
+  path.join(root, 'node_modules/libbitsub/LICENSE'),
+  path.join(output, 'THIRD-PARTY-libbitsub-LICENSE'),
+);

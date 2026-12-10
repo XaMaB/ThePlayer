@@ -84,5 +84,33 @@ test('broadcast TS selects the first clear AAC PID in PMT order', () => {
     ...pes(258, 22),
     ...pes(257, 11),
   ]);
-  assert.deepEqual(demux(bytes).map((p) => Array.from(p.data)), [[11]]);
+  assert.deepEqual(
+    demux(bytes).map((p) => Array.from(p.data)),
+    [[11]],
+  );
+  const tracks = [];
+  assert.deepEqual(
+    demux(bytes, tracks, 258).map((p) => Array.from(p.data)),
+    [[22]],
+  );
+  assert.deepEqual(
+    tracks.map((t) => t.pid),
+    [257, 258],
+  );
+});
+
+test('DVB service selection keeps composition and ancillary pages and ignores other services', async () => {
+  const { dvbPage } = await module('dvb-overlay');
+  const a = [15, 16, 0, 1, 0, 0],
+    b = [15, 18, 0, 2, 0, 0],
+    other = [15, 18, 0, 3, 0, 0];
+  const service = { page: 1, ancillary: 2 };
+  assert.deepEqual(
+    [...dvbPage(Uint8Array.from([32, 0, ...a, ...other, ...b, 255]), service)],
+    [32, 0, ...a, ...b, 255],
+  );
+  assert.equal(
+    dvbPage(Uint8Array.from([32, 0, 15, 16, 0, 1, 0, 30]), service),
+    undefined,
+  );
 });

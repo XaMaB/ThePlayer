@@ -293,3 +293,5 @@ DRM settings apply on **Connect** and remain in page memory. They are not stored
 For a multiplexed HLS TS segment containing multiple clear AAC PIDs, the browser transmuxer plays the first AAC PID in PMT order. Alternate audio selection requires a separate HLS audio rendition.
 
 Applications may pass `formatPosition(mediaSeconds)` to `mountControls` to display an archive or broadcast clock. The toolbar, seek tooltip and slider accessibility label use the formatter. Seeking and the video element continue to use media seconds.
+
+For directly addressed multiplexed TS HLS media playlists the audio menu enumerates clear AAC language PIDs. Switching reopens the presentation at the current VOD position. DVB bitmap services are discovered from PMT descriptor 0x59. The player decodes a selected service on demand using libbitsub (MIT); distribute the chunks directory, including its Wasm module, and the accompanying license. The host must allow same-origin Wasm compilation. Display times follow the HLS presentation clock.

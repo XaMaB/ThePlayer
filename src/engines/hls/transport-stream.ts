@@ -129,13 +129,25 @@ export function timestamp(data: Uint8Array, at: number) {
 export function unwrap(value: number, reference: number) {
   return value + Math.round((reference - value) / 2 ** 33) * 2 ** 33;
 }
+export interface InbandTrack {
+  pid: number;
+  language: string;
+  format: 'aac' | 'dvb';
+  page?: number;
+  ancillary?: number;
+}
 export interface Pes {
+  pid?: number;
   type: number;
   pts?: number;
   dts?: number;
   data: Uint8Array;
 }
-export function demux(bytes: Uint8Array): Pes[] {
+export function demux(
+  bytes: Uint8Array,
+  inventory?: InbandTrack[],
+  audioPid?: number,
+): Pes[] {
   if (bytes.length % 188 || bytes[0] !== 0x47)
     throw new Error('Expected 188-byte MPEG-TS packets');
   let pmt = -1;
@@ -159,11 +171,13 @@ export function demux(bytes: Uint8Array): Pes[] {
     const length = (d[4] << 8) | d[5],
       end = length ? 6 + length : d.length,
       start = 9 + d[8];
+    if (types.get(pid) === 6 && end > d.length) return;
     if (end > d.length || start > end)
       throw new Error('Incomplete PES at segment boundary');
     if ((flags && d[9] >>> 4 !== flags) || (flags === 3 && d[14] >>> 4 !== 1))
       throw new Error('Invalid PES timestamp prefix');
     packets.push({
+      pid,
       type: types.get(pid)!,
       pts: flags ? timestamp(d, 9) : undefined,
       dts:
@@ -232,6 +246,7 @@ export function demux(bytes: Uint8Array): Pes[] {
           }
         } else {
           const discovered = new Map<number, number>();
+          const tracks: InbandTrack[] = [];
           for (const part of sections) {
             const end = part.length - 4;
             let i = 12 + ((part[10] & 15) << 8) + part[11];
@@ -242,6 +257,35 @@ export function demux(bytes: Uint8Array): Pes[] {
               const next = i + 5 + ((part[i + 3] & 15) << 8) + part[i + 4];
               if (next > end)
                 throw new Error('Invalid PMT elementary descriptors');
+              let language = 'und';
+              for (let d = i + 5; d < next; ) {
+                const end = d + 2 + part[d + 1];
+                if (d + 2 > next || end > next)
+                  throw new Error('Invalid elementary descriptor bounds');
+                const lang = (at: number) =>
+                  String.fromCharCode(...part.subarray(at, at + 3));
+                if (part[d] === 10 && part[d + 1] >= 4) language = lang(d + 2);
+                if (inventory && type === 6 && part[d] === 0x59) {
+                  for (let at = d + 2; at + 8 <= end; at += 8) {
+                    tracks.push({
+                      pid: elementary,
+                      language: lang(at),
+                      format: 'dvb',
+                      page: (part[at + 4] << 8) | part[at + 5],
+                      ancillary: (part[at + 6] << 8) | part[at + 7],
+                    });
+                    discovered.set(elementary, 6);
+                  }
+                }
+                d = end;
+              }
+              if (type === 0x0f) {
+                tracks.push({ pid: elementary, language, format: 'aac' });
+                if (audioPid !== undefined && audioPid !== elementary) {
+                  i = next;
+                  continue;
+                }
+              }
               if (type === 0x06) {
                 for (let d = i + 5; d < next; ) {
                   if (d + 2 > next || d + 2 + part[d + 1] > next)
@@ -276,6 +320,7 @@ export function demux(bytes: Uint8Array): Pes[] {
                 if (
                   Array.from(discovered).some(
                     ([id, kind]) =>
+                      kind !== 6 &&
                       id !== elementary &&
                       (kind === 0x15
                         ? 2
@@ -299,6 +344,7 @@ export function demux(bytes: Uint8Array): Pes[] {
             }
             if (i !== end) throw new Error('Truncated PMT elementary entry');
           }
+          if (inventory) inventory.splice(0, inventory.length, ...tracks);
           for (const [id, type] of types)
             if (discovered.get(id) !== type) flush(id);
           types.clear();

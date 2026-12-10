@@ -16,7 +16,13 @@ import {
 } from './caption-tracks';
 import { bufferedAhead } from './buffer';
 import type { Playlist, Segment, Key, Resource } from './playlist';
-import { TsTransmuxer, demux, unwrap, type Pes } from './transport-stream';
+import {
+  TsTransmuxer,
+  demux,
+  unwrap,
+  type Pes,
+  type InbandTrack,
+} from './transport-stream';
 import {
   inspectInit,
   decodeTime,
@@ -32,6 +38,7 @@ export interface LoadedResource {
   elapsed: number;
 }
 export interface PreparedSegment {
+  inband?: { tracks: InbandTrack[]; subtitles: Pes[] };
   resourceOffset?: number;
   mime?: string;
   metadata: TimedMetadata[];
@@ -59,6 +66,7 @@ export class MediaLane {
   discontinuity = -1;
   next = 0;
   refreshedAt = performance.now();
+  audioPid?: number;
   private decoder: TsTransmuxer;
   private packedClock?: number;
   private packedSerial = 0;
@@ -129,6 +137,7 @@ export class MediaLane {
       rawStart: number,
       timestampWrap: number | undefined,
       mime: string | undefined;
+    let inband: PreparedSegment['inband'];
     let digitalPackets: CcData[] = [];
     let metadata: TimedMetadata[] = [];
     let metadataError: string | undefined;
@@ -280,7 +289,15 @@ export class MediaLane {
           ? packedAc3(data)
           : packedAac(data)
         : undefined;
-      const pes = packed?.pes ?? demux(data);
+      const inventory: InbandTrack[] = [];
+      const packets = packed?.pes ?? demux(data, inventory, this.audioPid);
+      const pes = packets.filter((p) => p.type !== 6);
+      if (!packed)
+        inband = {
+          tracks: inventory,
+          subtitles: packets.filter((p) => p.type === 6),
+        };
+
       const encrypted = segment.key?.method === 'SAMPLE-AES';
       if (encrypted && !this.decryptSamples)
         throw new Error('SAMPLE-AES decoder unavailable');
@@ -317,6 +334,7 @@ export class MediaLane {
     if (this.role === 'audio' && tracks.some((t) => t.kind !== 'audio'))
       throw new Error('Audio rendition contains a non-audio track');
     return {
+      inband,
       resourceOffset:
         segment.map && !tsInitialization ? (segment.range?.offset ?? 0) : 0,
       segment,

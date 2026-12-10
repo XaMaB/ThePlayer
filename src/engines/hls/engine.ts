@@ -1,3 +1,4 @@
+import { DvbOverlay } from './dvb-overlay';
 import {
   createMediaSource,
   mediaSourceConstructor,
@@ -85,6 +86,8 @@ export interface HlsSource {
   targetBuffer?: number;
   liveStallTimeoutMs?: number;
   liveRecoveryTimeoutMs?: number;
+  embeddedAudioPid?: number;
+  resumeSubtitle?: string;
   autoplay?: boolean;
   quality?: 'auto' | number;
   abr?: AbrOptions;
@@ -157,6 +160,7 @@ export class HlsEngine extends EventTarget {
   videoTracks: any[] = [];
   selectedVideoTrack = '';
   private videoName?: string;
+  private dvb = new DvbOverlay();
   audioTracks: any[] = [];
   subtitleTracks: any[] = [];
   selectedAudioTrack = '';
@@ -646,6 +650,7 @@ export class HlsEngine extends EventTarget {
       'main',
       this.qualityLevels[this.selectedQuality]?.codecs,
     );
+    this.main.audioPid = this.source.embeddedAudioPid;
     this.isLive = p.live;
     this.main.next = this.startIndex(p);
     const audioTrack = selectRendition(this.audioTracks, 'audio', {
@@ -1299,6 +1304,54 @@ export class HlsEngine extends EventTarget {
     await lane.append(prepared, offset, (buffer, action) =>
       this.operation(buffer, action),
     );
+    if (lane === this.main && prepared.inband) {
+      const inventory = prepared.inband.tracks;
+      if (!this.master && inventory.some((t) => t.format === 'aac')) {
+        const tracks = inventory
+          .filter((t) => t.format === 'aac')
+          .map((t) => ({
+            ...t,
+            name: 'ts-audio-' + t.pid,
+            embeddedAudioPid: t.pid,
+            label: 'AAC',
+          }));
+        const chosen =
+          tracks.find((t) => t.pid === lane.audioPid) ??
+          (lane.audioPid === undefined ? tracks[0] : undefined);
+        if (!chosen)
+          throw new Error('Selected audio PID is missing in this segment');
+        if (JSON.stringify(this.audioTracks) !== JSON.stringify(tracks)) {
+          this.audioTracks = tracks;
+          this.selectedAudioTrack = chosen.name;
+          this.emit('audiotracks', tracks);
+          this.emit('audiochange', chosen);
+        }
+      }
+      const dvbTracks = inventory
+        .filter((t) => t.format === 'dvb')
+        .map((t) => ({
+          ...t,
+          name: 'ts-dvb-' + t.pid + '-' + t.page,
+          label: t.language.toUpperCase(),
+        }));
+      if (
+        JSON.stringify(
+          this.subtitleTracks.filter((t) => t.format === 'dvb'),
+        ) !== JSON.stringify(dvbTracks)
+      ) {
+        this.subtitleTracks = [
+          ...this.subtitleTracks.filter((t) => t.format !== 'dvb'),
+          ...dvbTracks,
+        ];
+        this.emit('subtitletracks', this.subtitleTracks);
+      }
+      this.dvb.remember(prepared, offset);
+      if (this.source.resumeSubtitle !== undefined && !this.subtitleManual) {
+        const name = this.source.resumeSubtitle;
+        if (!name || this.subtitleTracks.some((t) => t.name === name))
+          this.selectSubtitleTrack(name);
+      }
+    }
     if (prepared.metadataError)
       this.emit('metadatawarning', prepared.metadataError);
     for (const item of prepared.metadata)
@@ -2586,6 +2639,7 @@ export class HlsEngine extends EventTarget {
   }
   selectSubtitleTrack(name: string, automatic = false) {
     if (!automatic) this.subtitleManual = true;
+    this.dvb.close();
     const track = this.subtitleTracks.find((t) => t.name === name);
     if (name && !track) throw new Error('Unknown HLS subtitle track');
     this.subtitleAbort?.abort();
@@ -2607,6 +2661,12 @@ export class HlsEngine extends EventTarget {
     this.subtitleCounters.present(null, false);
     this.emit('subtitlechange', track ?? null);
     if (!track) return;
+    if (track.format === 'dvb') {
+      void this.dvb.open(this.video, track).catch((error) => {
+        if (this.selectedSubtitle === name) this.emit('subtitlewarning', error);
+      });
+      return;
+    }
     const abort = (this.subtitleAbort = new AbortController());
     const stop = () => abort.abort();
     this.abort.signal.addEventListener('abort', stop, { once: true });
@@ -2883,6 +2943,7 @@ export class HlsEngine extends EventTarget {
     for (const request of this.switches.splice(0))
       request.reject(new DOMException('Player closed', 'AbortError'));
     this.subtitleAbort?.abort();
+    this.dvb.close();
     this.renderer708?.destroy();
     this.renderer708 = undefined;
     this.renderer608?.destroy();

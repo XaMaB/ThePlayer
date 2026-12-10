@@ -281,6 +281,22 @@ export class PlayerCore extends EventTarget {
   async selectAudioTrack(name: string) {
     const engine = this.activePresentation;
     if (!engine) throw new Error('No active presentation');
+    const track = engine.audioTracks.find((t) => t.name === name);
+    if (
+      engine === this.engine &&
+      engine.protocol === 'hls' &&
+      track?.embeddedAudioPid !== undefined
+    ) {
+      if (engine.selectedAudioTrack === name) return;
+      await this.load({
+        ...engine.source,
+        embeddedAudioPid: track.embeddedAudioPid,
+        resumeSubtitle: this.selectedSubtitleTrack,
+        startTime: this.isLive ? undefined : this.video.currentTime,
+        autoplay: !this.video.paused,
+      });
+      return;
+    }
     await engine.selectAudioTrack(name);
   }
   selectSubtitleTrack(name: string) {
