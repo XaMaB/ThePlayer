@@ -73,3 +73,16 @@ test('TS rejects multiple video/audio streams even with mixed clear/encrypted st
   ])
     assert.throws(() => demux(stream(types)), /Multiple same-kind/);
 });
+test('broadcast TS selects the first clear AAC PID in PMT order', () => {
+  function pes(pid, value) {
+    const p = packet(pid, []);
+    p.set([0, 0, 1, 0xc0, 0, 4, 0x80, 0, 0, value], 4);
+    return p;
+  }
+  const bytes = Uint8Array.from([
+    ...stream([0x1b, 0x0f, 0x0f]),
+    ...pes(258, 22),
+    ...pes(257, 11),
+  ]);
+  assert.deepEqual(demux(bytes).map((p) => Array.from(p.data)), [[11]]);
+});

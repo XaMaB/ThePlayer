@@ -263,6 +263,16 @@ export function demux(bytes: Uint8Array): Pes[] {
                   0x1b, 0x24, 0x0f, 0xdb, 0xcf, 0x15, 0x81, 0xc1, 0x87, 0xc2,
                 ].includes(type)
               ) {
+                // Multiplexed broadcast TS can carry alternate clear AAC tracks.
+                // Keep one PID in PMT order so PES from two languages never mix.
+                if (
+                  type === 0x0f &&
+                  !discovered.has(elementary) &&
+                  Array.from(discovered.values()).includes(0x0f)
+                ) {
+                  i = next;
+                  continue;
+                }
                 if (
                   Array.from(discovered).some(
                     ([id, kind]) =>
