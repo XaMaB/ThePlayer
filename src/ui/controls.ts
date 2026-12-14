@@ -21,6 +21,10 @@ export interface ControlsOptions {
   seekAnimation?: boolean;
   /** Seek while dragging the timeline, at most every 200 ms. Default: true. */
   scrubbing?: boolean;
+  /** Render seekable marker dots with titles instead of passive range bars. */
+  markerDots?: boolean;
+  /** Called before a dot seeks, so hosts may switch editorial playback context. */
+  onMarkerSeek?: (id: string) => void;
   layout?: ControlLayout;
   extras?: false | ControlExtrasOptions;
   /** PiP defaults to adaptive manual activation; false removes the control. */
@@ -241,6 +245,7 @@ export function mountControls(
     hideTimer = setTimeout(() => {
       if (
         video.paused ||
+        screen.querySelector('.marker-dot:hover') ||
         activePointers.size > 0 ||
         !ccMenu.hidden ||
         !audioMenu.hidden ||
@@ -825,6 +830,7 @@ export function mountControls(
       openMenu();
       return;
     }
+    if (target.closest('.marker-dot') && [' ', 'Enter'].includes(e.key)) return;
     if (e.target !== screen && e.key === 'Enter') return;
     switch (e.key.toLowerCase()) {
       case ' ':
@@ -1241,6 +1247,7 @@ export function mountControls(
         : `${clock(video.currentTime)} / ${clock(Number.isFinite(video.duration) ? video.duration : 0)}`;
     }
     const markers = el('timeline-markers');
+    if (config.markerDots) markers.removeAttribute('aria-hidden');
     markers.hidden =
       seek.hidden ||
       inserted ||
@@ -1259,6 +1266,38 @@ export function mountControls(
         markers.dataset.signature = signature;
         markers.replaceChildren(
           ...items.map((m: any) => {
+            if (config.markerDots) {
+              const dot = document.createElement('button');
+              dot.type = 'button';
+              dot.className = 'timeline-marker marker-dot';
+              dot.dataset.id = m.id;
+              dot.style.left = (m.time / video.duration) * 100 + '%';
+              dot.setAttribute('aria-label', m.label);
+              const tip = document.createElement('span');
+              tip.className = 'marker-bubble';
+              tip.textContent = m.label;
+              dot.append(tip);
+              const place = () => {
+                const box = screen.getBoundingClientRect();
+                const mark = dot.getBoundingClientRect();
+                const half = tip.offsetWidth / 2;
+                const x = mark.left + mark.width / 2;
+                const center = Math.max(
+                  box.left + half + 4,
+                  Math.min(box.right - half - 4, x),
+                );
+                tip.style.marginLeft = center - x + 'px';
+                hidePreview();
+              };
+              dot.onpointerenter = dot.onfocus = place;
+              dot.onpointerleave = scheduleHide;
+              dot.onclick = () => {
+                config.onMarkerSeek?.(m.id);
+                video.currentTime = m.time;
+                showControls();
+              };
+              return dot;
+            }
             const item = document.createElement('span');
             item.className =
               'timeline-marker ' +

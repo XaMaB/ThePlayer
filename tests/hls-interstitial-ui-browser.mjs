@@ -41,7 +41,10 @@ try {
           video,
           () => window.player,
           (e) => window.errors.push(e),
-          { skipLabels: { Continue: 'Continue <watching>' } },
+          {
+            markerDots: transport === 'xhr',
+            skipLabels: { Continue: 'Continue <watching>' },
+          },
         );
         await window.player.load({
           protocol: 'hls',
@@ -76,7 +79,25 @@ try {
       assert.equal(before.end, 4);
       assert.ok(before.seekWidth > 100);
       assert.ok(Math.abs(before.markerLeft - 200 / before.duration) < 0.001);
-      assert.ok(Math.abs(before.markerWidth - 200 / before.duration) < 0.001);
+      if (transport === 'xhr') {
+        const dot = page.locator('button.marker-dot').first();
+        await dot.hover();
+        assert.equal(await dot.locator('.marker-bubble').isVisible(), true);
+        assert.equal(
+          await dot.locator('.marker-bubble').innerText(),
+          await dot.getAttribute('aria-label'),
+        );
+        await dot.click();
+        await page.waitForFunction(
+          () =>
+            Math.abs(document.querySelector('video').currentTime - 2) < 0.15,
+        );
+        await page.evaluate(
+          () => (document.querySelector('video').currentTime = 0),
+        );
+      } else {
+        assert.ok(Math.abs(before.markerWidth - 200 / before.duration) < 0.001);
+      }
       await page.evaluate(() => document.querySelector('video').play());
       const skip = page.locator('#interstitial-skip');
       await skip.waitFor({ state: 'visible', timeout: 15000 });
