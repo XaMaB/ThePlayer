@@ -183,7 +183,9 @@ export class DateRangeTimeline {
     this.markers = this.ranges
       .filter(
         (r) =>
-          r.attributes['X-TITLE'] && r.class !== 'com.apple.hls.interstitial',
+          r.attributes['X-TITLE'] &&
+          r.attributes['X-SEEK-MARKER'] !== 'NO' &&
+          r.class !== 'com.apple.hls.interstitial',
       )
       .map((r) => ({
         id: r.id,
