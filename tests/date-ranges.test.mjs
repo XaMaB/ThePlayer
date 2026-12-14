@@ -208,3 +208,21 @@ test('A deliberate replay restarts non-ONCE cues while retaining ONCE state', ()
   timeline.phase('PRE');
   assert.deepEqual(cues, ['pre', 'once', 'pre']);
 });
+
+test('titled date ranges appear on the seek rail; technical metadata stays hidden', () => {
+  const timeline = new DateRangeTimeline(() => {});
+  timeline.update(
+    parsePlaylist(
+      body(
+        '#EXT-X-DATERANGE:ID="news",X-TITLE="Story",START-DATE="2026-01-02T03:04:01Z",DURATION=2\n' +
+          '#EXT-X-DATERANGE:ID="clock",START-DATE="2026-01-02T03:04:02Z"',
+      ),
+      base,
+    ),
+  );
+  assert.deepEqual(timeline.markers, [
+    { id: 'news', time: 1, end: 3, label: 'Story', style: 'highlight' },
+  ]);
+  timeline.update(parsePlaylist(body(''), base));
+  assert.deepEqual(timeline.markers, []);
+});

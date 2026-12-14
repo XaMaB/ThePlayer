@@ -956,9 +956,12 @@ export class HlsEngine extends EventTarget {
     return this.selectedSubtitle;
   }
   get timelineMarkers() {
-    return [...this.interstitialRanges.values()].map((event) =>
-      interstitialMarker(event, this.main?.playlist.duration ?? 0),
-    );
+    return [
+      ...this.dateRanges.markers,
+      ...[...this.interstitialRanges.values()].map((event) =>
+        interstitialMarker(event, this.main?.playlist.duration ?? 0),
+      ),
+    ];
   }
   private async playInterstitial(event: Interstitial) {
     const primary = this.main!.playlist;

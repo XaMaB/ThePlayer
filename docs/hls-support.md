@@ -320,6 +320,8 @@ Pathways may expose different quality and language inventories. The ladder is re
 
 EXT-X-DATERANGE consolidates additions by ID, validates immutable attributes and date/duration consistency, resolves END-ON-NEXT and retains class extensions plus SCTE-35 hex payloads. Dates without a zone use UTC. PLANNED-DURATION never masquerades as the actual end. Invalid metadata is ignored with a `metadatawarning` event, preserving media playback.
 
+A date range with an `X-TITLE` label is exposed through `timelineMarkers` and displayed on the seek rail. Untitled metadata remains available through the events below.
+
 `daterange` reports new/updated metadata; `daterangeremove` reports playlist removal. `daterangeenter`/`daterangeexit` follow playback time, and `daterangecue` distinguishes PRE, POST, normal playback and seek triggers. ONCE suppresses retriggering across replay. The once-ID cache is bounded at 4096 entries. SCTE-35 payloads are exposed as bytes, not decoded splice commands.
 
 CAN-SKIP-DATERANGES enables `_HLS_skip=v2`; cached ranges are merged and RECENTLY-REMOVED-DATERANGES IDs are removed. A malformed v2 response falls back to a complete playlist. Browser tests verify actual cue timing/replay/post-roll and both successful and malformed delta delivery. These metadata events remain available independently of automatic interstitial playback.

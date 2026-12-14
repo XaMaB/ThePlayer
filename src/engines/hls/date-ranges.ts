@@ -1,3 +1,4 @@
+import type { TimelineMarker } from '../../core/timeline';
 import type { Attributes, Playlist } from './playlist';
 export interface DateRange {
   id: string;
@@ -163,6 +164,7 @@ export function timedDateRanges(p: Playlist): TimedDateRange[] {
 }
 export class DateRangeTimeline {
   private ranges: TimedDateRange[] = [];
+  markers: TimelineMarker[] = [];
   private versions = new Map<string, string>();
   private active = new Set<string>();
   private fired = new Set<string>();
@@ -178,6 +180,18 @@ export class DateRangeTimeline {
   }
   update(p: Playlist) {
     this.ranges = timedDateRanges(p);
+    this.markers = this.ranges
+      .filter(
+        (r) =>
+          r.attributes['X-TITLE'] && r.class !== 'com.apple.hls.interstitial',
+      )
+      .map((r) => ({
+        id: r.id,
+        time: r.start,
+        end: r.end,
+        label: r.attributes['X-TITLE'],
+        style: 'highlight',
+      }));
     const current = new Set(this.ranges.map((r) => r.id));
     for (const id of this.versions.keys())
       if (!current.has(id)) {
